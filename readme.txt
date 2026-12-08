@@ -43,6 +43,46 @@ Base: `/wp-json/beltoft-licenses/v1/`
 * `GET download-file?token=` — the zip of the current version
 * `GET versions?slug=` — the current version of a product
 
+= For integrators =
+
+* Match on the `code` field of an error, never on `message`. Messages are English and may change.
+* Error answers (standard profile) are `{success:false, code, message}`. Every code and its HTTP status:
+
+| code | HTTP | meaning |
+|---|---|---|
+| `missing_license_key` | 400 | license_key missing |
+| `missing_key_domain` | 400 | license_key or domain missing |
+| `not_found` | 404 | No such licence |
+| `plugin_mismatch` | 403 | The licence is for other software than plugin_slug |
+| `license_not_active` | 400 | Licence status is not active |
+| `license_expired` | 400 | Licence has expired |
+| `activation_limit` | 400 | Every activation of the licence is in use |
+| `invalid_domain` | 400 | domain is longer than can be stored |
+| `error` | 503 | The activation could not be stored; retry |
+| `not_activated` | 400 | The domain has no active activation (deactivate) |
+| `download_not_active` | 403 | Licence is not active (download) |
+| `download_expired` | 403 | Licence has expired (download) |
+| `domain_not_activated` | 403 | The licence is not activated on this domain (download) |
+| `no_software` | 404 | The licence has no software |
+| `software_not_found` | 404 | The software has no entry |
+| `no_release` | 404 | The software has no downloadable release |
+| `file_missing` | 404 | The release file is not on the server |
+| `token_required` | 400 | token missing |
+| `token_invalid` | 401 | Download address invalid or expired |
+| `rate_limited` | 429 | Too many requests; see Retry-After |
+| `auth_missing` | 400 | Extra path requires a header that is missing |
+| `auth_invalid` | 400 | Extra path header value not accepted |
+| `slug_required` | 400 | slug missing |
+| `slug_not_found` | 404 | No such software |
+| `temporarily_unavailable` | 503 | The licence database could not be read; retry (Retry-After 60) |
+| `internal_error` | 500 | Unexpected error |
+
+* A 429 carries a `Retry-After` header (seconds until the rate-limit window ends). A 503 `temporarily_unavailable` carries `Retry-After: 60`.
+* A 5xx answer, or a network error, means: keep the last known state and retry later. Do not treat it as an invalid licence.
+* `validate` answers `valid: true` for every licence that is not revoked or suspended, an expired one included. Use `license_active` to know whether the licence is in force.
+* A download address from `download` is valid for the setting "Download link lifetime" (300 seconds by default) and its `expires_at` field says when it ends.
+* Answers of the API are sent with `Cache-Control: no-store`.
+
 == Installation ==
 
 1. Install and activate WooCommerce, then this plugin.

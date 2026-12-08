@@ -51,6 +51,8 @@ final class Responses {
 			'auth_invalid'         => array( 400, 'A valid publishable key is required to proceed with the request' ),
 			'slug_required'        => array( 400, 'slug is required' ),
 			'slug_not_found'       => array( 404, 'Plugin not found' ),
+			'temporarily_unavailable' => array( 503, 'The licence service is temporarily unavailable. Try again later.' ),
+			'internal_error'       => array( 500, 'An unexpected error occurred' ),
 		);
 	}
 
@@ -62,11 +64,19 @@ final class Responses {
 	 * @param string            $context validate, activate, deactivate, download, download-file, versions, or '' for any.
 	 */
 	public static function error( string $code, array $args = array(), string $context = '' ): \WP_REST_Response {
-		list( $status, $message ) = self::errors()[ $code ];
+		$table = self::errors();
+
+		// An unknown code is a bug in the caller: answer a generic error, not a PHP fatal.
+		if ( ! isset( $table[ $code ] ) ) {
+			$code = 'internal_error';
+			$args = array();
+		}
+
+		list( $status, $message ) = $table[ $code ];
 		$message                  = $args ? vsprintf( $message, $args ) : $message;
 
 		if ( 'medusa' !== Settings::get( 'response_profile' ) ) {
-			return new \WP_REST_Response(
+			$response = new \WP_REST_Response(
 				array(
 					'success' => false,
 					'code'    => $code,
@@ -74,9 +84,17 @@ final class Responses {
 				),
 				$status
 			);
+		} else {
+			$response = new \WP_REST_Response( self::medusa_body( $code, $message, $context ), $status );
 		}
 
-		return new \WP_REST_Response( self::medusa_body( $code, $message, $context ), $status );
+		if ( 'rate_limited' === $code ) {
+			$response->header( 'Retry-After', (string) RateLimit::retry_after() );
+		} elseif ( 'temporarily_unavailable' === $code ) {
+			$response->header( 'Retry-After', '60' );
+		}
+
+		return $response;
 	}
 
 	/**

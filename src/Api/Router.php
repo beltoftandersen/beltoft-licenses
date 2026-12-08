@@ -28,6 +28,7 @@ final class Router {
 	public static function register(): void {
 		add_action( 'rest_api_init', array( __CLASS__, 'register_routes' ) );
 		add_action( 'parse_request', array( __CLASS__, 'parse_request' ), 0 );
+		add_filter( 'rest_post_dispatch', array( __CLASS__, 'no_store' ), 10, 3 );
 	}
 
 	/**
@@ -60,6 +61,24 @@ final class Router {
 	}
 
 	/**
+	 * Answers of this plugin's routes, on the REST URLs and the extra paths, are never cached.
+	 *
+	 * @param mixed            $response Response.
+	 * @param mixed            $server   Server.
+	 * @param \WP_REST_Request $request  Request.
+	 * @return mixed
+	 */
+	public static function no_store( $response, $server, $request ) {
+		unset( $server );
+
+		if ( $response instanceof \WP_REST_Response && 0 === strpos( (string) $request->get_route(), '/' . self::NAMESPACE . '/' ) ) {
+			$response->header( 'Cache-Control', 'no-store' );
+		}
+
+		return $response;
+	}
+
+	/**
 	 * Rate limit, then the header check on paths marked "auth". Returns true or an error
 	 * response; a WP_Error would be rendered in WordPress's own shape, not the profile's.
 	 *
@@ -69,7 +88,9 @@ final class Router {
 	 */
 	public static function permission( \WP_REST_Request $request, string $route ) {
 		$alias = self::current_alias();
-		$path  = $alias ? $alias['matched_path'] : '/' . self::NAMESPACE . '/' . $route;
+		// The budget belongs to the route (and the configured path), not to the raw URL: a
+		// trailing slash or two must not open a new one.
+		$path = $alias ? str_replace( '{route}', $route, $alias['pattern'] ) : '/' . self::NAMESPACE . '/' . $route;
 
 		if ( RateLimit::exceeded( RateLimit::client_ip(), $path ) ) {
 			return self::deny( Responses::error( 'rate_limited', array(), $route ) );

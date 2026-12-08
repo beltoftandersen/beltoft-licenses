@@ -52,7 +52,7 @@ final class Settings {
 				'type'    => 'text',
 				'default' => '',
 				'label'   => __( 'Required header name', 'beltoft-licenses' ),
-				'desc'    => __( 'Only used on paths marked "auth". Leave empty to require nothing.', 'beltoft-licenses' ),
+				'desc'    => __( 'Only used on the extra API paths marked "auth". It does not apply to the /wp-json/beltoft-licenses/v1/ routes, which never check it. Leave empty to require nothing.', 'beltoft-licenses' ),
 			),
 			'auth_values'              => array(
 				'section' => 'api',

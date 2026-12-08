@@ -48,12 +48,35 @@ final class RateLimit {
 	}
 
 	/**
+	 * Seconds until the current window ends.
+	 */
+	public static function retry_after(): int {
+		$window = max( 1, (int) Settings::get( 'rate_limit_window' ) );
+
+		return $window - ( time() % $window );
+	}
+
+	/**
 	 * The client address. REMOTE_ADDR only: proxies are the web server's job (real_ip), so a
 	 * client cannot dodge the limit by sending its own forwarding header.
 	 */
 	public static function client_ip(): string {
 		$ip = isset( $_SERVER['REMOTE_ADDR'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) : '';
 
-		return '' !== $ip ? $ip : 'unknown';
+		if ( '' === $ip ) {
+			return 'unknown';
+		}
+
+		// An IPv6 client holds a whole /64: count the prefix, not each address in it.
+		$packed = false !== strpos( $ip, ':' ) ? @inet_pton( $ip ) : false; // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- invalid input is handled below.
+		if ( false !== $packed && 16 === strlen( $packed ) ) {
+			if ( 0 === strpos( $packed, str_repeat( "\0", 10 ) . "\xff\xff" ) ) {
+				return (string) inet_ntop( substr( $packed, 12 ) );
+			}
+
+			return inet_ntop( substr( $packed, 0, 8 ) . str_repeat( "\0", 8 ) ) . '/64';
+		}
+
+		return $ip;
 	}
 }

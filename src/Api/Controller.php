@@ -34,6 +34,10 @@ final class Controller {
 
 		$license = self::lookup( $key );
 
+		if ( $license instanceof \WP_REST_Response ) {
+			return $license;
+		}
+
 		if ( ! $license ) {
 			return new \WP_REST_Response(
 				array(
@@ -45,7 +49,7 @@ final class Controller {
 			);
 		}
 
-		$requested = (string) $request->get_param( 'plugin_slug' );
+		$requested = self::text( $request, 'plugin_slug' );
 		if ( self::mismatch( $license, $requested ) ) {
 			return Responses::error( 'plugin_mismatch', array( $license['product_slug'], $requested ), 'validate' );
 		}
@@ -58,7 +62,7 @@ final class Controller {
 		$updates          = $active;
 
 		if ( $active && 'version' === Settings::get( 'updates_mode' ) ) {
-			$installed = (string) $request->get_param( 'version' );
+			$installed = self::text( $request, 'version' );
 			$updates   = null !== $current_version && '' !== $installed && version_compare( $current_version, $installed, '>' );
 		}
 
@@ -219,7 +223,7 @@ final class Controller {
 	 * @param \WP_REST_Request $request Request.
 	 */
 	public static function versions( \WP_REST_Request $request ): \WP_REST_Response {
-		$slug = strtolower( trim( (string) $request->get_param( 'slug' ) ) );
+		$slug = strtolower( trim( self::text( $request, 'slug' ) ) );
 
 		if ( '' === $slug ) {
 			return Responses::error( 'slug_required', array(), 'versions' );
@@ -244,10 +248,14 @@ final class Controller {
 	 * The license for a key, as the public API sees it.
 	 *
 	 * @param string $key Normalised license key.
-	 * @return array<string, mixed>|null Null answers exactly as for an unknown key.
+	 * @return array<string, mixed>|\WP_REST_Response|null Null answers exactly as for an unknown key; a response when the database failed.
 	 */
-	private static function lookup( string $key ): ?array {
+	private static function lookup( string $key ) {
 		$license = Licenses::find_by_key( $key );
+
+		if ( ! $license && Licenses::lookup_failed() ) {
+			return Responses::error( 'temporarily_unavailable' );
+		}
 
 		/**
 		 * Filters the license the public API finds for a key. Return null to hide it: every
@@ -281,11 +289,15 @@ final class Controller {
 
 		$license = self::lookup( $key );
 
+		if ( $license instanceof \WP_REST_Response ) {
+			return array( null, '', $license );
+		}
+
 		if ( ! $license ) {
 			return array( null, '', Responses::error( 'not_found', array(), $context ) );
 		}
 
-		$requested = (string) $request->get_param( 'plugin_slug' );
+		$requested = self::text( $request, 'plugin_slug' );
 		if ( $check_slug && self::mismatch( $license, $requested ) ) {
 			return array( null, '', Responses::error( 'plugin_mismatch', array( $license['product_slug'], $requested ), $context ) );
 		}
@@ -328,6 +340,18 @@ final class Controller {
 		}
 
 		return null;
+	}
+
+	/**
+	 * A text parameter. An array or object counts as missing.
+	 *
+	 * @param \WP_REST_Request $request Request.
+	 * @param string           $name    Parameter.
+	 */
+	private static function text( \WP_REST_Request $request, string $name ): string {
+		$value = $request->get_param( $name );
+
+		return is_scalar( $value ) ? (string) $value : '';
 	}
 
 	/**

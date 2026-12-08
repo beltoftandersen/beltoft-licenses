@@ -17,6 +17,13 @@ defined( 'ABSPATH' ) || exit;
 final class Licenses {
 
 	/**
+	 * Whether the last find_by_key() read failed in the database.
+	 *
+	 * @var bool
+	 */
+	private static $lookup_failed = false;
+
+	/**
 	 * How often a meta update reads and merges again when another write landed in between.
 	 */
 	private const META_TRIES = 10;
@@ -154,17 +161,28 @@ final class Licenses {
 	public static function find_by_key( $key ): ?array {
 		global $wpdb;
 
-		$key = Key::normalize( $key );
+		self::$lookup_failed = false;
+		$key                 = Key::normalize( $key );
 
 		if ( '' === $key ) {
 			return null;
 		}
 
 		$table = Install::tables()['licenses'];
+		// Cleared so that an error seen after the query is this query's own.
+		$wpdb->last_error = '';
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- custom table, read once per request.
-		$row = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM %i WHERE license_key = %s', $table, $key ), ARRAY_A );
+		$row                = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM %i WHERE license_key = %s', $table, $key ), ARRAY_A );
+		self::$lookup_failed = ! $row && '' !== (string) $wpdb->last_error;
 
 		return $row ? self::hydrate( $row ) : null;
+	}
+
+	/**
+	 * Did the last find_by_key() fail because of a database error (not because there is no such key)?
+	 */
+	public static function lookup_failed(): bool {
+		return self::$lookup_failed;
 	}
 
 	/**
