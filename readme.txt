@@ -4,7 +4,7 @@ Tags: license keys, software licensing, woocommerce, subscriptions, plugin updat
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 8.1
-Stable tag: 0.8.12
+Stable tag: 0.8.13
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -122,6 +122,9 @@ Imported sites are not checked against the site limit. Plugins built on this one
 Only if "Delete all licenses, releases and settings when the plugin is deleted" is ticked under Settings → Licenses → Advanced.
 
 == Changelog ==
+
+= 0.8.13 =
+* API: a database failure answers 503 temporarily_unavailable with Retry-After (not "not found"); the rate limit counts per route and per IPv6 /64 and its 429 carries Retry-After; every answer carries Cache-Control: no-store; an unknown error code answers 500; array parameters count as missing. The readme lists every error code for integrators.
 
 = 0.8.12 =
 * Admin license list: hooks for extra columns (beltoft_licenses_list_columns, beltoft_licenses_list_page_rows, beltoft_licenses_list_column_{name}).
